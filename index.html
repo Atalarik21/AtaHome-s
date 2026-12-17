@@ -4,9 +4,11 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Atamation - Smart Remote</title>
-<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;700&family=Roboto:wght@300;400&display=swap" rel="stylesheet">
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+<link rel="preconnect" href="https://3c745a388bec4b4fa3def162b723c4a4.s1.eu.hivemq.cloud:8884" crossorigin>
+<link rel="preconnect" href="https://cdnjs.cloudflare.com">
+<link rel="preload" as="script" href="https://cdnjs.cloudflare.com/ajax/libs/paho-mqtt/1.0.1/mqttws31.min.js">
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;700&family=Roboto:wght@300;400&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css" media="print" onload="this.media='all'">
 <style>
 :root{--primary:#00f7ff;--secondary:#ff00aa;--accent:#7b2dff;--bg:#0a0a1a;--text:#e0e0ff;--card:rgba(20,20,40,.6);--p1:rgba(10,10,26,.8);--p2:rgba(5,5,16,.9);--key:rgba(30,30,60,.8);--toast:rgba(10,10,26,.95);--glow:0 0 20px rgba(0,247,255,.8);--shadow:0 10px 30px rgba(0,0,0,.3);--g1:rgba(123,45,255,.1);--g2:rgba(0,247,255,.1);color-scheme:dark}
 [data-theme=light]{--primary:#007f99;--secondary:#d6007f;--accent:#6a1fe0;--bg:#eef1fb;--text:#1b1b3a;--card:rgba(255,255,255,.75);--p1:rgba(255,255,255,.9);--p2:rgba(244,246,255,.95);--key:#fff;--toast:rgba(255,255,255,.97);--glow:0 0 14px rgba(0,127,153,.35);--shadow:0 10px 30px rgba(60,60,120,.15);--g1:rgba(123,45,255,.08);--g2:rgba(0,200,255,.1);color-scheme:light}
@@ -122,16 +124,19 @@ html,body{touch-action:pan-x pan-y;-webkit-text-size-adjust:100%;overscroll-beha
 .chartbox{background:var(--card);border-radius:12px;padding:1rem;margin-bottom:1rem}.ctitle{font-family:'Orbitron',sans-serif;font-size:.9rem;color:var(--primary);margin-bottom:.6rem;display:flex;justify-content:space-between;flex-wrap:wrap;gap:.4rem}
 .cstat{font-family:'Roboto',sans-serif;font-size:.72rem;color:var(--text);opacity:.7}.cwrap{height:210px;position:relative}
 .info-chip.click{cursor:pointer}
+header{align-items:flex-start}.hl{min-width:0}.who{text-align:left;margin-top:.35rem}
+.hr2{display:flex;flex-direction:column;align-items:flex-end;gap:.6rem}.hrow{display:flex;align-items:center;gap:.8rem}
+.sensor-top.stale{opacity:.6}
+@media(max-width:480px){.logo{font-size:1.05rem}.time{font-size:1rem}.theme-btn{width:40px;height:40px}.hrow{gap:.5rem}header{gap:.6rem}}
 </style>
 </head>
 <body>
 <div class="container">
   <header>
-    <div class="logo">⚡ ATTAMATION IOT</div>
-    <div class="hr">
-      <div class="who" id="whoami">Monitoring Only</div><button class="pill" id="auth-btn">LOGIN</button>
-      <div class="time-date"><div class="time" id="current-time">00:00:00</div><div class="date" id="current-date">Loading...</div></div>
-      <button class="theme-btn" id="theme-btn" aria-label="Ganti tema terang/gelap"><i class="fas fa-sun"></i></button>
+    <div class="hl"><div class="logo">⚡ ATTAMATION IOT</div><div class="who" id="whoami">Belum login</div></div>
+    <div class="hr2">
+      <div class="hrow"><div class="time-date"><div class="time" id="current-time">00:00:00</div><div class="date" id="current-date">Loading...</div></div><button class="theme-btn" id="theme-btn" aria-label="Ganti tema terang/gelap"><i class="fas fa-sun"></i></button></div>
+      <button class="pill" id="auth-btn">LOGIN</button>
     </div>
   </header>
   <nav class="navtabs"><button class="navtab active" data-tab="dash"><i class="fas fa-gauge-high"></i>Dashboard</button><button class="navtab" data-tab="history"><i class="fas fa-clock-rotate-left"></i>History</button><button class="navtab" data-tab="trends"><i class="fas fa-chart-line"></i>Trends</button></nav>
@@ -144,10 +149,9 @@ html,body{touch-action:pan-x pan-y;-webkit-text-size-adjust:100%;overscroll-beha
 
   <div class="connection-status connecting" id="connection-status"><i class="fas fa-circle-notch fa-spin"></i> MENGHUBUNGKAN KE MQTT...</div>
 
-  <div class="ro" id="ro"><i class="fas fa-lock"></i> Mode Monitoring Only. Login untuk mengontrol lampu, kipas, dan remote.</div>
 
   <div class="device-info">
-    <div class="info-chip" id="device-chip"><span class="label">STATUS ALAT (ESP32)</span><span class="value" id="device-state">MENUNGGU...</span></div>
+    <div class="info-chip" id="device-chip"><span class="label">STATUS ALAT (ESP32)</span><span class="value" id="device-state">MENGECEK...</span></div>
     <div class="info-chip"><span class="label">AKTIVITAS TERAKHIR</span><span class="value" id="activity">-</span></div>
     
   </div>
@@ -239,6 +243,8 @@ const R={
 const $=s=>document.querySelector(s);
 const learned={proj:new Set(),sound:new Set(),night:new Set(),ac:new Set()};
 const cid=(()=>{let c=null;try{c=sessionStorage.getItem('cid')}catch(e){}if(!c){c=Array.from(crypto.getRandomValues(new Uint8Array(8)),b=>b.toString(16).padStart(2,'0')).join('');try{sessionStorage.setItem('cid',c)}catch(e){}}return c})();
+const CK='iotCache_v1';let cache={};try{cache=JSON.parse(localStorage.getItem(CK)||'{}')}catch(e){}
+function saveCache(){try{localStorage.setItem(CK,JSON.stringify(cache))}catch(e){}}
 let sess=null,q=Promise.resolve();const waiters={};
 let cur='proj',learn=false,isConnected=false,deviceOnline=null,pending={};
 const TIMEOUT=5000;
@@ -258,40 +264,42 @@ function updateConnectionStatus(s){const e=$('#connection-status');
 
 // ----- MQTT -----
 const client=new Paho.MQTT.Client(mqttConfig.host,mqttConfig.port,mqttConfig.clientId);
-client.onConnectionLost=r=>{isConnected=false;deviceOnline=null;updateConnectionStatus('disconnected');updateDeviceChip();refreshControls();showNotification('Koneksi MQTT terputus! Mencoba reconnect...');setTimeout(connectMQTT,5000)};
+client.onConnectionLost=r=>{isConnected=false;deviceOnline=null;updateConnectionStatus('disconnected');updateDeviceChip();refreshControls();showNotification('Koneksi MQTT terputus! Mencoba reconnect...');setTimeout(connectMQTT,retryDelay())};
 client.onMessageArrived=msg=>{
  const t=msg.destinationName.slice(P.length),m=msg.payloadString;
  if(t==='auth/users'){fillUsers(m);return}
  if(t.startsWith('auth/')){if(waiters[t])waiters[t](m);else if(t==='auth/res/'+cid)authRes(m);return}
- if(t==='lamp/state'||t==='fan/state'){const id=t.split('/')[0];syncDeviceState(id,m);clearPending(id)}
+ if(t==='lamp/state'||t==='fan/state'){const id=t.split('/')[0];syncDeviceState(id,m);clearPending(id);cache[id]=m;saveCache()}
  else if(t==='status')setDeviceOnline(m==='online');
- else if(t.endsWith('/learned')&&learned[t.split('/')[0]]){try{learned[t.split('/')[0]]=new Set(JSON.parse(m));renderRemote()}catch(e){}}
- else if(t==='sensor'){try{const o=JSON.parse(m);$('#s-temp').textContent=o.temp.toFixed(1);$('#s-hum').textContent=Math.round(o.hum);if(o.temp>-40&&o.temp<85&&o.hum>=0&&o.hum<=100)addTrend(o.temp,o.hum)}catch(e){}}
- else if(t==='ac/state'){try{acs=JSON.parse(m);renderAc()}catch(e){}}
+ else if(t.endsWith('/learned')&&learned[t.split('/')[0]]){try{const dv=t.split('/')[0];learned[dv]=new Set(JSON.parse(m));(cache.learned=cache.learned||{})[dv]=[...learned[dv]];saveCache();renderRemote()}catch(e){}}
+ else if(t==='sensor'){try{const o=JSON.parse(m);$('#s-temp').textContent=o.temp.toFixed(1);$('#s-hum').textContent=Math.round(o.hum);$('.sensor-top').classList.remove('stale');cache.sensor={t:o.temp,h:o.hum};saveCache();if(o.temp>-40&&o.temp<85&&o.hum>=0&&o.hum<=100)addTrend(o.temp,o.hum)}catch(e){}}
+ else if(t==='ac/state'){try{acs=JSON.parse(m);cache.acs=acs;saveCache();renderAc()}catch(e){}}
  else if(t==='event'){try{const o=JSON.parse(m);addEvent(o.k,o.m,o.u,o.s)}catch(e){}}
  else if(t==='learnstate')onLearnState(m);
 };
+let tries=0;const retryDelay=()=>Math.min(1000*(++tries),5000);
 function connectMQTT(){
  updateConnectionStatus('connecting');
- client.connect({useSSL:true,keepAliveInterval:30,timeout:10,userName:mqttConfig.username,password:mqttConfig.password,
-  onSuccess:()=>{isConnected=true;updateConnectionStatus('connected');refreshControls();showNotification('Berhasil terhubung ke MQTT broker!');
-   ['lamp/state','fan/state','status','proj/learned','sound/learned','night/learned','ac/learned','ac/state','sensor','auth/users','event','learnstate'].forEach(x=>client.subscribe(P+x));client.subscribe(P+'auth/chal/'+cid);client.subscribe(P+'auth/res/'+cid)},
-  onFailure:e=>{isConnected=false;updateConnectionStatus('disconnected');refreshControls();showNotification('Gagal terhubung! Retry dalam 5 detik...');setTimeout(connectMQTT,5000)}});
+ client.connect({useSSL:true,keepAliveInterval:30,timeout:6,userName:mqttConfig.username,password:mqttConfig.password,
+  onSuccess:()=>{tries=0;isConnected=true;updateConnectionStatus('connected');refreshControls();showNotification('Berhasil terhubung ke MQTT broker!');
+   ['status','lamp/state','fan/state','sensor','ac/state','proj/learned','sound/learned','night/learned','ac/learned','event','learnstate','auth/users'].forEach(x=>client.subscribe(P+x));client.subscribe(P+'auth/chal/'+cid);client.subscribe(P+'auth/res/'+cid);autoGuest()},
+  onFailure:e=>{isConnected=false;updateConnectionStatus('disconnected');refreshControls();showNotification('Gagal terhubung! Mencoba lagi...');setTimeout(connectMQTT,retryDelay())}});
 }
 function rawPub(sub,pl){const m=new Paho.MQTT.Message(pl);m.destinationName=P+sub;client.send(m)}
+let lastCmd=null;
 function publishMessage(topic,payload){
- if(!sess){showNotification('Mode Monitoring Only. Login untuk mengontrol.');return false}
- if(!client.isConnected())return false;
- const s=sess;
+ if(!isConnected||!client.isConnected()){showNotification('Belum terhubung ke broker');return false}
+ if(!sess){showNotification('Menyiapkan sesi, coba lagi sebentar…');autoGuest();return false}
+ const s=sess;if(topic!=='learn'&&topic!=='logout')lastCmd={topic,payload,t:Date.now()};
  q=q.then(async()=>{const n=++s.ctr;try{sessionStorage.setItem('ctr',n)}catch(e){}const base=cid+'|'+n+'|'+topic+'|'+payload;rawPub('cmd',base+'|'+hex(await hmacKey(s.key,base)))}).catch(()=>{});
  return true}
 
 // ----- status alat & kontrol -----
 function updateDeviceChip(){const c=$('#device-chip'),v=$('#device-state');c.classList.remove('online','offline');
- if(deviceOnline===true){c.classList.add('online');v.textContent='ONLINE'}else if(deviceOnline===false){c.classList.add('offline');v.textContent='OFFLINE'}else v.textContent='MENUNGGU...'}
+ if(deviceOnline===true){c.classList.add('online');v.textContent='ONLINE'}else if(deviceOnline===false){c.classList.add('offline');v.textContent='OFFLINE'}else v.textContent='MENGECEK...'}
 function refreshControls(){const ok=isConnected&&deviceOnline!==false&&!!sess;
  document.querySelectorAll('.device-card[data-device]').forEach(c=>{c.classList.toggle('disabled',!ok);if(!ok)c.classList.remove('loading');c.querySelector('input').disabled=!ok})}
-function setDeviceOnline(o){const was=deviceOnline,ch=was!==o;deviceOnline=o;updateDeviceChip();if(!o)Object.keys(pending).forEach(clearPending);refreshControls();if(ch){showNotification(o?'Alat ESP32 online.':'Alat ESP32 OFFLINE. Kontrol dinonaktifkan.');if(was!==null)addEvent('system',o?'ESP32 online':'ESP32 offline','-','web')}}
+function setDeviceOnline(o){const was=deviceOnline,ch=was!==o;deviceOnline=o;updateDeviceChip();if(!o)Object.keys(pending).forEach(clearPending);refreshControls();if(o)autoGuest();if(ch){showNotification(o?'Alat ESP32 online.':'Alat ESP32 OFFLINE. Kontrol dinonaktifkan.');if(was!==null)addEvent('system',o?'ESP32 online':'ESP32 offline','-','sistem')}}
 function syncDeviceState(id,state){const c=document.querySelector(`.device-card[data-device="${id}"]`);if(!c)return;const on=state==='ON';
  c.querySelector('input').checked=on;c.querySelector('.device-status').textContent=state;c.classList.toggle('active',on);c.classList.remove('loading')}
 function clearPending(id){if(pending[id]){clearTimeout(pending[id]);delete pending[id]}const c=document.querySelector(`.device-card[data-device="${id}"]`);if(c)c.classList.remove('loading')}
@@ -330,14 +338,13 @@ function renderAc(){$('#ac-proto').textContent=acs.proto==='-'?'belum terdeteksi
 function setupAc(){acGroup('#ac-mode',AM,'mode');acGroup('#ac-fan',AF,'fan');
  $('#ac-up').onclick=()=>acCmd('temp:'+(acs.temp+1));$('#ac-dn').onclick=()=>acCmd('temp:'+(acs.temp-1));
  $('#ac-pwr').onclick=()=>acCmd('power:'+(acs.power?'off':'on'));$('#ac-swing').onclick=()=>acCmd('swing:'+(acs.swing?'off':'on'));
- $('#ac-detect').onclick=()=>{if(!sess||sess.role<2){showNotification('Deteksi AC khusus admin. Login dulu.');return}if(isConnected)publishMessage('learn','ac:detect');else showNotification('Belum terhubung ke broker')};renderAc()}
+ $('#ac-detect').onclick=()=>{if(!sess||sess.auto){showNotification('Deteksi AC butuh login admin.');openLogin();return}if(sess.role<2){showNotification('Deteksi AC khusus admin.');return}if(isConnected)publishMessage('learn','ac:detect');else showNotification('Belum terhubung ke broker')};renderAc()}
 function press(key,btn){try{navigator.vibrate&&navigator.vibrate(12)}catch(e){}
  if(!isConnected){showNotification('Belum terhubung ke broker');return}
- if(!sess){showNotification('Mode Monitoring Only. Login untuk mengontrol.');return}
  if(learn){publishMessage('learn',cur+':'+key);btn.classList.add('hit');return}
  if(!learned[cur].has(key)){showNotification('Tombol belum dipelajari. Aktifkan MODE RECEIVE.');return}
  publishMessage(cur+'/send',key);const ir=$('#ir');ir.classList.add('fire');setTimeout(()=>ir.classList.remove('fire'),120)}
-$('#learn').onclick=e=>{if(!sess||sess.role<2){showNotification('Mode Receive khusus admin. Login dulu.');return}learn=!learn;e.currentTarget.setAttribute('aria-pressed',learn);$('#hint').textContent=learn?'Ketuk tombol di layar, lalu tekan tombol yang sama di remote asli ke arah sensor (15 dtk).':HINT;renderRemote()};
+$('#learn').onclick=e=>{if(!sess||sess.auto){pendingLearn=true;showNotification('Mode Receive butuh login admin.');openLogin();return}if(sess.role<2){showNotification('Mode Receive khusus admin.');return}learn=!learn;e.currentTarget.setAttribute('aria-pressed',learn);$('#hint').textContent=learn?'Ketuk tombol di layar, lalu tekan tombol yang sama di remote asli ke arah sensor (15 dtk).':HINT;renderRemote()};
 function onLearnState(m){const [st,dev,key,extra]=m.split(':'),name=R[dev]?R[dev].tab:dev;
  if(st==='waiting')showNotification('Tekan tombol di remote asli sekarang…');
  else if(st==='ok'){showNotification(`Tersimpan: ${name} / ${key} (${extra})`);learn=false;$('#learn').setAttribute('aria-pressed',false);$('#hint').textContent=HINT;renderRemote()}
@@ -351,30 +358,35 @@ function fillUsers(m){const sel=$('#log-user');let last='';try{last=localStorage
  const list=m.split(',').map(x=>x.trim()).filter(Boolean);sel.innerHTML='';
  list.forEach(u=>{const o=document.createElement('option');o.value=o.textContent=u;sel.append(o)});if(list.includes(last))sel.value=last}
 $('#log-eye').onclick=()=>{const i=$('#log-pass'),show=i.type==='password';i.type=show?'text':'password';$('#log-eye').innerHTML=show?'<i class="fas fa-eye-slash"></i>':'<i class="fas fa-eye"></i>';$('#log-eye').setAttribute('aria-label',show?'Sembunyikan password':'Tampilkan password')}
-$('#logdlg').addEventListener('close',()=>{$('#log-pass').type='password';$('#log-eye').innerHTML='<i class="fas fa-eye"></i>'});
+$('#logdlg').addEventListener('close',()=>{if(!sess)pendingLearn=false;$('#log-pass').type='password';$('#log-eye').innerHTML='<i class="fas fa-eye"></i>'});
 // ----- login (challenge-response; password tidak pernah dikirim) -----
 const enc=new TextEncoder(),hex=b=>Array.from(b,x=>x.toString(16).padStart(2,'0')).join('');
 async function sha256b(str){return new Uint8Array(await crypto.subtle.digest('SHA-256',enc.encode(str)))}
 async function hmacRaw(keyBytes,msg){const k=await crypto.subtle.importKey('raw',keyBytes,{name:'HMAC',hash:'SHA-256'},false,['sign']);return new Uint8Array(await crypto.subtle.sign('HMAC',k,enc.encode(msg)))}
 async function hmacKey(key,msg){return new Uint8Array(await crypto.subtle.sign('HMAC',key,enc.encode(msg)))}
 function waitFor(t,ms){return new Promise((ok,no)=>{const h=setTimeout(()=>{delete waiters[t];no(new Error('timeout'))},ms);waiters[t]=v=>{clearTimeout(h);delete waiters[t];ok(v)}})}
-async function doLogin(u,p){
+const AUTO={u:'Guest',p:'ataliza'};let guestBusy=false;
+async function autoGuest(){if(sess||guestBusy||!isConnected||deviceOnline===false||!(window.crypto&&crypto.subtle))return;guestBusy=true;try{await doLogin(AUTO.u,AUTO.p,true)}catch(e){}guestBusy=false;updateAuthUI()}
+async function doLogin(u,p,auto){
  if(!(window.crypto&&crypto.subtle))throw new Error('Login butuh HTTPS atau localhost');
  const c=waitFor('auth/chal/'+cid,8000);rawPub('auth/hello',cid+':'+u);const ns=await c;
  const H=await sha256b('esp32ir|'+u+'|'+p),nc=hex(crypto.getRandomValues(new Uint8Array(16)));
  const r=waitFor('auth/res/'+cid,8000);rawPub('auth/proof',cid+':'+nc+':'+hex(await hmacRaw(H,'P|'+cid+'|'+ns+'|'+nc)));
  const res=await r;if(!res.startsWith('ok:'))throw new Error(res.replace('fail:',''));
  const [,role,user]=res.split(':'),K=await hmacRaw(H,'K|'+cid+'|'+ns+'|'+nc);
- sess={key:await crypto.subtle.importKey('raw',K,{name:'HMAC',hash:'SHA-256'},false,['sign']),ctr:0,role:+role,user};try{sessionStorage.setItem('sess',JSON.stringify({k:hex(K),ctr:0,role:+role,user}))}catch(e){}}
-async function restoreSession(){try{const o=JSON.parse(sessionStorage.getItem('sess')||'null');if(!o||!(window.crypto&&crypto.subtle))return;const kb=new Uint8Array(o.k.match(/../g).map(x=>parseInt(x,16)));sess={key:await crypto.subtle.importKey('raw',kb,{name:'HMAC',hash:'SHA-256'},false,['sign']),ctr:+(sessionStorage.getItem('ctr')||o.ctr),role:o.role,user:o.user};updateAuthUI()}catch(e){}}
+ sess={key:await crypto.subtle.importKey('raw',K,{name:'HMAC',hash:'SHA-256'},false,['sign']),ctr:0,role:+role,user,auto:!!auto};try{sessionStorage.setItem('sess',JSON.stringify({k:hex(K),ctr:0,role:+role,user,auto:!!auto}))}catch(e){}}
+async function restoreSession(){try{const o=JSON.parse(sessionStorage.getItem('sess')||'null');if(!o||!(window.crypto&&crypto.subtle))return;const kb=new Uint8Array(o.k.match(/../g).map(x=>parseInt(x,16)));sess={key:await crypto.subtle.importKey('raw',kb,{name:'HMAC',hash:'SHA-256'},false,['sign']),ctr:+(sessionStorage.getItem('ctr')||o.ctr),role:o.role,user:o.user,auto:!!o.auto};updateAuthUI()}catch(e){}}
 function clearSess(){try{sessionStorage.removeItem('sess');sessionStorage.removeItem('ctr')}catch(e){}}
-function authRes(m){if(m==='deny'){const was=!!sess;sess=null;clearSess();updateAuthUI();if(was){showNotification('Sesi berakhir. Login lagi.');try{if(!$('#logdlg').open)$('#logdlg').showModal()}catch(e){}}}else if(m==='forbidden')showNotification('Akses ditolak untuk akun ini.')}
-function updateAuthUI(){$('#auth-btn').textContent=sess?'KELUAR':'LOGIN';$('#whoami').textContent=sess?sess.user+' · '+(sess.role>=2?'admin':'pengguna'):'Monitoring Only';$('#ro').hidden=!!sess;
- $('#learn').disabled=!(sess&&sess.role>=2);if(!(sess&&sess.role>=2)&&learn){learn=false;$('#learn').setAttribute('aria-pressed',false);$('#hint').textContent=HINT;renderRemote()}refreshControls()}
-$('#auth-btn').onclick=()=>{if(sess){publishMessage('logout','');q=q.then(()=>{sess=null;clearSess();updateAuthUI();showNotification('Anda telah keluar.')})}else{$('#log-err').textContent='';$('#logdlg').showModal()}};
-$('#log-cancel').onclick=()=>$('#logdlg').close();
+function authRes(m){if(m==='deny'){const named=sess&&!sess.auto;sess=null;clearSess();updateAuthUI();if(named){showNotification('Sesi berakhir. Login lagi.');openLogin()}const lc=lastCmd;autoGuest().then(()=>{if(sess&&lc&&Date.now()-lc.t<4000){lastCmd=null;publishMessage(lc.topic,lc.payload)}})}else if(m==='forbidden')showNotification('Akses ditolak untuk akun ini.')}
+let pendingLearn=false;
+function openLogin(){$('#log-err').textContent='';try{$('#logdlg').showModal()}catch(e){}}
+function updateAuthUI(){const named=sess&&!sess.auto,adm=named&&sess.role>=2;$('#auth-btn').textContent=named?'KELUAR':'LOGIN';$('#whoami').textContent=named?sess.user+' · '+(adm?'admin':'pengguna'):'Belum login';
+ $('#learn').innerHTML=(adm?'':'<i class="fas fa-lock"></i> ')+'MODE RECEIVE';
+ if(!adm&&learn){learn=false;$('#learn').setAttribute('aria-pressed',false);$('#hint').textContent=HINT;renderRemote()}refreshControls()}
+$('#auth-btn').onclick=()=>{if(sess&&!sess.auto){publishMessage('logout','');q=q.then(()=>{sess=null;clearSess();updateAuthUI();showNotification('Anda telah keluar.');autoGuest()})}else openLogin()};
+$('#log-cancel').onclick=()=>{pendingLearn=false;$('#logdlg').close()};
 $('#logform').onsubmit=async e=>{e.preventDefault();const b=$('#log-go');b.disabled=true;$('#log-err').textContent='';
- try{if(!isConnected)throw new Error('Belum terhubung ke broker');await doLogin($('#log-user').value.trim(),$('#log-pass').value);try{localStorage.setItem('lastUser',sess.user)}catch(e){}$('#log-pass').value='';$('#logdlg').close();updateAuthUI();showNotification('Login berhasil: '+sess.user)}
+ try{if(!isConnected)throw new Error('Belum terhubung ke broker');await doLogin($('#log-user').value.trim(),$('#log-pass').value);try{localStorage.setItem('lastUser',sess.user)}catch(e){}$('#log-pass').value='';$('#logdlg').close();updateAuthUI();showNotification('Login berhasil: '+sess.user);if(pendingLearn){pendingLearn=false;if(sess.role>=2)$('#learn').click()}}
  catch(err){const m=err.message;$('#log-err').textContent=m==='timeout'?'ESP32 tidak merespons (offline?)':m==='salah'?'Username atau password salah':m==='terkunci'?'Terlalu banyak percobaan. Coba lagi 1 menit.':m}
  b.disabled=false};
 
@@ -385,7 +397,7 @@ try{hist=JSON.parse(localStorage.getItem('iotHist_v1')||'{}');trend=JSON.parse(l
 function trimOld(o){const cut=dkey(new Date(Date.now()-MAX_DAYS*864e5));Object.keys(o).forEach(k=>{if(k<cut)delete o[k]})}
 function persist(){trimOld(hist);trimOld(trend);for(let i=0;i<8;i++){try{localStorage.setItem('iotHist_v1',JSON.stringify(hist));localStorage.setItem('iotTrend_v1',JSON.stringify(trend));return}catch(e){const a=Object.keys(hist).sort()[0],b=Object.keys(trend).sort()[0];if(a)delete hist[a];if(b)delete trend[b];if(!a&&!b)return}}}
 const KIND={login:['fa-right-to-bracket','Login'],relay:['fa-lightbulb','Kontrol Perangkat'],remote:['fa-tower-broadcast','Remote IR'],ac:['fa-snowflake','AC'],learn:['fa-gear','Pengaturan remote'],system:['fa-microchip','Sistem']};
-function who(e){return e.u&&e.u!=='-'?e.u:e.s==='sentuh'?'Sentuh (TTP223)':'Sistem'}
+function who(e){return e.u&&e.u!=='-'?e.u:e.s==='sentuh'?'Sentuh (TTP223)':e.s==='web'?'Web':'Sistem'}
 function addEvent(k,m,u,s){const now=new Date(),key=dkey(now);(hist[key]=hist[key]||[]).push({t:now.getTime(),k:KIND[k]?k:'system',m:String(m).slice(0,80),u:u||'-',s:s||'web'});if(hist[key].length>500)hist[key].shift();persist();
  $('#activity').textContent=pad(now.getHours())+':'+pad(now.getMinutes())+' · '+m+' ('+who({u,s})+')';if(tabNow==='history'&&dkey(hView)===key)renderHist()}
 function renderHist(){const key=dkey(hView),f=$('#hFilter').value;$('#hDate').value=key;
@@ -406,7 +418,7 @@ function renderTrend(){const key=dkey(tView),d=trend[key]||{t:[],T:[],H:[]};$('#
   $('#'+st).textContent=a.length?'min '+Math.min(...a).toFixed(1)+u+' · maks '+Math.max(...a).toFixed(1)+u+' · rata-rata '+(a.reduce((x,y)=>x+y,0)/a.length).toFixed(1)+u:'Belum ada data'});
  let n=0;Object.values(trend).forEach(x=>n+=x.t.length);$('#tStore').textContent='Tersimpan: '+n+' titik ('+Object.keys(trend).length+' hari)'}
 function addTrend(t,h){const now=Date.now();if(now-lastTrend<TREND_MS)return;lastTrend=now;const key=dkey(new Date(now)),d=trend[key]=trend[key]||{t:[],T:[],H:[]};d.t.push(now);d.T.push(t);d.H.push(h);persist();if(tabNow==='trends'&&dkey(tView)===key)renderTrend()}
-function showTab(n){tabNow=n;document.querySelectorAll('.navtab').forEach(b=>b.classList.toggle('active',b.dataset.tab===n));document.querySelectorAll('.tab-content').forEach(c=>c.classList.toggle('active',c.id==='tab-'+n));if(n==='history')renderHist();if(n==='trends')renderTrend()}
+function showTab(n){tabNow=n;document.querySelectorAll('.navtab').forEach(b=>b.classList.toggle('active',b.dataset.tab===n));document.querySelectorAll('.tab-content').forEach(c=>c.classList.toggle('active',c.id==='tab-'+n));if(n==='history')renderHist();if(n==='trends'){renderTrend();loadChart().then(renderTrend).catch(()=>{})}}
 document.querySelectorAll('.navtab').forEach(b=>b.onclick=()=>showTab(b.dataset.tab));
 const step=(v,d)=>{v.setDate(v.getDate()+d)},setD=(v,x)=>{if(x){const q=new Date(x+'T00:00:00');v.setTime(q.getTime())}};
 $('#hPrev').onclick=()=>{step(hView,-1);renderHist()};$('#hNext').onclick=()=>{step(hView,1);renderHist()};$('#hToday').onclick=()=>{hView=new Date();renderHist()};$('#hDate').onchange=e=>{setD(hView,e.target.value);renderHist()};$('#hFilter').onchange=renderHist;
@@ -419,8 +431,16 @@ document.addEventListener('touchmove',e=>{if(e.touches.length>1)e.preventDefault
 document.addEventListener('wheel',e=>{if(e.ctrlKey)e.preventDefault()},{passive:false});
 document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&['+','-','=','0'].includes(e.key))e.preventDefault()});
 
-function init(){updateDateTime();setInterval(updateDateTime,1000);setupAc();updateAuthUI();restoreSession();renderTabs();renderRemote();setupDeviceControls();refreshControls();connectMQTT()}
-window.addEventListener('DOMContentLoaded',init);
+function loadCache(){
+ if(cache.lamp)syncDeviceState('lamp',cache.lamp);if(cache.fan)syncDeviceState('fan',cache.fan);
+ if(cache.sensor){$('#s-temp').textContent=cache.sensor.t.toFixed(1);$('#s-hum').textContent=Math.round(cache.sensor.h);$('.sensor-top').classList.add('stale')}
+ if(cache.learned)for(const k in cache.learned)if(learned[k])learned[k]=new Set(cache.learned[k]);
+ if(cache.acs)acs=cache.acs}
+let chartLoading=null;
+function loadChart(){if(typeof Chart!=='undefined')return Promise.resolve();if(chartLoading)return chartLoading;
+ chartLoading=new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js';sc.onload=ok;sc.onerror=()=>{chartLoading=null;no()};document.head.append(sc)});return chartLoading}
+function init(){loadCache();updateDateTime();setInterval(updateDateTime,1000);setupAc();updateAuthUI();restoreSession();renderTabs();renderRemote();setupDeviceControls();refreshControls();connectMQTT()}
+init();
 </script>
 
 </body>
